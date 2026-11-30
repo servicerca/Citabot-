@@ -14,24 +14,42 @@ const [subscribe, sync, webhook, checkout, validation, webhookValidation] = awai
 ]);
 
 assert.ok(validation.includes("export function getExpectedSubscriptionPrice("));
-assert.ok(validation.includes("export function hasCurrentPaidSubscriptionPeriod("));
-assert.ok(validation.includes("maximumMonthlyWindowMs"));
 assert.ok(validation.includes("export function matchesSubscriptionConfiguration("));
+assert.ok(validation.includes("export function matchesSubscriptionActivation("));
+assert.ok(validation.includes("export function hasCurrentPaidSubscriptionPeriod("));
+assert.ok(validation.includes("export function getVerifiedSubscriptionInvoiceDate("));
+assert.ok(validation.includes("date_approved"));
+assert.ok(validation.includes("maximumMonthlyWindowMs"));
 assert.ok(webhookValidation.includes("getExpectedSubscriptionPrice"));
+assert.ok(webhookValidation.includes("getVerifiedSubscriptionInvoiceDate"));
 
-for (const [name, source] of [["subscribe", subscribe], ["commercial sync", sync], ["webhook", webhook], ["premium checkout", checkout]]) {
-  assert.ok(source.includes("hasCurrentPaidSubscriptionPeriod("), name + " must check a current paid invoice.");
-  assert.ok(source.includes("matchesSubscriptionConfiguration("), name + " must check the recurring plan.");
-  assert.ok(source.includes("getExpectedSubscriptionPrice("), name + " must use shared plan pricing.");
+for (const [name, source] of [
+  ["Professional recovery", subscribe],
+  ["commercial sync", sync],
+  ["webhook preapproval sync", webhook],
+  ["Premium recovery", checkout],
+]) {
+  assert.ok(source.includes("getExpectedSubscriptionPrice("), name + " must use the shared server-side plan price.");
+  assert.ok(source.includes("getVerifiedSubscriptionInvoiceDate("), name + " must validate the provider's original payment date.");
+  assert.ok(source.includes("/v1/payments/"), name + " must retrieve the transaction from Mercado Pago.");
+  assert.ok(source.includes("provider_transaction_id"), name + " must use the actual transaction ID, not the preapproval ID.");
+  assert.ok(source.includes("matchesSubscriptionConfiguration("), name + " must validate the authorized monthly contract.");
+  assert.doesNotMatch(source, /paidInvoice(?:\.data)?\?*\.created_at/,
+    name + " must not substitute local ledger insertion time for provider approval time.");
 }
-for (const [name, source] of [["subscribe", subscribe], ["commercial sync", sync], ["premium checkout", checkout]]) {
-  assert.ok(source.includes('select("id,created_at")'), name + " must inspect invoice timing.");
-  assert.ok(source.includes('eq("currency", "COP")') || source.includes('eq("currency","COP")'), name + " must require COP.");
+
+for (const [name, source] of [
+  ["Professional recovery", subscribe],
+  ["commercial sync", sync],
+  ["Premium recovery", checkout],
+]) {
+  assert.ok(source.includes('select("provider_transaction_id")'), name + " must retrieve the provider payment ID from the ledger.");
+  assert.ok(source.includes('eq("currency", "COP")') || source.includes('eq("currency","COP")'), name + " must require COP ledger evidence.");
   assert.ok(source.includes("getExpectedSubscriptionPrice(prior.plan)") || source.includes("getExpectedSubscriptionPrice(sub.data.plan)"));
-  assert.ok(source.includes("business_id"), name + " must bind invoice evidence to a business.");
+  assert.ok(source.includes("business_id"), name + " must scope invoice evidence to a business.");
 }
+
 assert.ok(webhook.includes("matchesSubscriptionActivation("));
-assert.ok(webhook.includes("paidInvoice?.created_at"));
 assert.ok(webhook.includes("invoice?.date_approved ?? invoice?.date_created"));
 assert.ok(webhook.includes("payment?.date_approved ?? payment?.date_created"));
 assert.ok(subscribe.includes("awaiting_first_invoice"));
@@ -39,17 +57,12 @@ assert.ok(checkout.includes("awaiting_first_invoice"));
 assert.ok(sync.includes("commercial_subscription_invoice_lookup"));
 assert.ok(webhook.includes("subscription_confirmed_invoice_lookup"));
 
-for (const [name, source] of [["commercial sync", sync], ["webhook", webhook], ["premium checkout", checkout]]) {
-  assert.ok(!source.includes("auto_recurring?.end_date"), name + " must not use contract end date as a paid period.");
+for (const [name, source] of [["commercial sync", sync], ["webhook", webhook], ["Premium checkout", checkout]]) {
+  assert.ok(!source.includes("auto_recurring?.end_date"), name + " must not treat the contract end date as a paid billing period.");
 }
-const webhookCalls = webhook.split("hasCurrentPaidSubscriptionPeriod(").slice(1);
-assert.equal(webhookCalls.length, 3);
-assert.ok(webhookCalls[0].includes("paidInvoice?.created_at"));
-assert.ok(webhookCalls[1].includes("invoice?.date_approved"));
-assert.ok(webhookCalls[2].includes("payment?.date_approved"));
-for (const [name, source] of [["subscribe", subscribe], ["commercial sync", sync], ["premium checkout", checkout]]) {
-  const calls = source.split("hasCurrentPaidSubscriptionPeriod(").slice(1);
-  assert.equal(calls.length, 1, name + " should have one paid-period gate.");
-  assert.ok(calls[0].includes("paidInvoice.data?.created_at"), name + " must pass an invoice timestamp.");
-}
-console.log("CitaBot recurring subscriptions require exact price, COP and current monthly paid invoice evidence: OK");
+assert.match(validation, /payment\.id/);
+assert.match(validation, /expectedPaymentId/);
+assert.match(validation, /payment\.date_approved/);
+assert.match(validation, /matchesSubscriptionActivation\(payment, preapproval, plan\)/);
+
+console.log("CitaBot subscriptions: actual Mercado Pago transaction, exact amount/COP, approved invoice date and current monthly period: OK");
