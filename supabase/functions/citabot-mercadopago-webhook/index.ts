@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { canSyncBoostOrderStatus, matchesBoostOrderPayment, matchesSubscriptionActivation, matchesSubscriptionConfiguration, hasCurrentPaidSubscriptionPeriod, resolveCurrentSubscriptionPeriodEnd, getExpectedSubscriptionPrice } from "./payment-validation.ts";
+import { canSyncBoostOrderStatus, matchesBoostOrderPayment, matchesSubscriptionActivation, matchesSubscriptionConfiguration, hasCurrentPaidSubscriptionPeriod, resolveCurrentSubscriptionPeriodEnd, getExpectedSubscriptionPrice, getVerifiedSubscriptionInvoiceDate } from "./payment-validation.ts";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"content-type,x-signature,x-request-id","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL");const SERVICE_ROLE_KEY=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");const MP_TOKEN=Deno.env.get("MERCADOPAGO_ACCESS_TOKEN");const MP_SECRET=Deno.env.get("MERCADOPAGO_WEBHOOK_SECRET");
 if(!SUPABASE_URL||!SERVICE_ROLE_KEY)throw new Error("Supabase server configuration missing");
@@ -55,8 +55,8 @@ async function syncSubscription(id:string){
   let subscriptionStatus=mapSubStatus(String(preapproval.status||'pending'));
 
   if(preapproval?.status==="authorized"){
-    const {data:paidInvoice,error:paidInvoiceError}=await db.from("payments")
-      .select("id,created_at")
+    const paidInvoices=await db.from("payments")
+      .select("provider_transaction_id")
       .eq("business_id",local.business_id)
       .eq("provider","mercadopago")
       .eq("provider_reference",String(id))
@@ -64,15 +64,24 @@ async function syncSubscription(id:string){
       .eq("amount",getExpectedSubscriptionPrice(local.plan) ?? -1)
       .eq("currency","COP")
       .order("created_at",{ascending:false})
-      .limit(1)
-      .maybeSingle();
-    throwOnDbError("subscription_confirmed_invoice_lookup",paidInvoiceError);
+      .limit(5);
+    throwOnDbError("subscription_confirmed_invoice_lookup",paidInvoices.error);
 
-    const paidPeriodConfirmed=hasCurrentPaidSubscriptionPeriod(
-      preapproval.status,
-      paidInvoice?.created_at,
-      nextPeriodEnd
-    );
+    let verifiedInvoiceDate:string|null=null;
+    for(const row of paidInvoices.data||[]){
+      const paymentId=row?.provider_transaction_id==null?"":String(row.provider_transaction_id);
+      if(!paymentId)continue;
+      const providerPayment=await mpGet("/v1/payments/"+encodeURIComponent(paymentId));
+      const verifiedDate=getVerifiedSubscriptionInvoiceDate(
+        providerPayment,
+        preapproval,
+        local.plan,
+        paymentId,
+        nextPeriodEnd
+      );
+      if(verifiedDate){verifiedInvoiceDate=verifiedDate;break;}
+    }
+    const paidPeriodConfirmed=verifiedInvoiceDate!==null;
     subscriptionStatus=paidPeriodConfirmed
       ? "active"
       : local.status==="past_due"
