@@ -796,6 +796,27 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 }
 </style>
 
+<style id="citabot-simple-navigation">
+/* Navegación de CitaBot: cuatro accesos frecuentes y el resto agrupado. */
+.nav-more-wrap{position:relative;width:100%;min-width:0;margin-top:4px}
+.nav-more-toggle{width:100%;display:flex;align-items:center;gap:10px}
+.nav-more-toggle.active{background:#292c3b;color:#fff}
+.nav-more-menu{display:none;grid-template-columns:1fr;gap:4px;padding:5px 0 7px 10px;margin:4px 0 0 12px;border-left:1px solid #3b3f4d}
+.nav-more-menu.open{display:grid}
+.nav-more-menu button{width:100%;display:flex;align-items:center;gap:10px;text-align:left}
+.nav-more-menu .nav-logout{border-top:1px solid #3b3f4d;margin-top:4px;padding-top:12px;color:#e4e6ed}
+.nav-more-menu button[data-view="ai"]{margin-top:0;border-top:0;padding-top:11px}
+@media (max-width:1050px){
+  .nav-more-wrap{width:100%}
+  .nav-more-menu{margin-left:0;padding-left:0;border-left:0}
+}
+@media (max-width:700px){
+  .sidebar .nav-more-wrap{width:100%}
+  .sidebar .nav-more-menu{max-height:min(54vh,390px);overflow-y:auto;overscroll-behavior:contain;padding:6px}
+  .sidebar .nav-more-menu button{min-height:47px;padding:10px 12px;gap:12px}
+  .sidebar .nav-more-menu .nav-icon{display:inline-flex;width:24px;flex:0 0 24px}
+}
+</style>
 </head>
 <body>
 <!-- CitaBot production UI -->
@@ -882,19 +903,27 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 <aside class="sidebar">
   <div class="brand"><span class="mark">C</span><span>CitaBot</span></div>
   <div class="workspace"><small>NEGOCIO</small><b id="businessName">Mi negocio</b></div>
-  <nav class="nav" id="primaryNavigation">
-    <button class="active" data-view="dashboard"><span class="nav-icon">⌂</span><span>Inicio</span></button>
-    <button data-view="agenda"><span class="nav-icon">◷</span><span>Agenda</span></button>
-    <button data-view="clients"><span class="nav-icon">♙</span><span>Clientes</span></button>
-    <button data-view="conversations"><span class="nav-icon">◌</span><span>Conversaciones</span></button>
-    <button data-view="revenue"><span class="nav-icon">$</span><span>Ingresos</span></button>
-    <button data-view="ai"><span class="nav-icon">✦</span><span>IA</span></button>
-    <button data-view="marketing"><span class="nav-icon">↗</span><span>Marketing</span></button>
-    <button data-view="reports"><span class="nav-icon">▥</span><span>Reportes</span></button>
-    <button data-view="settings"><span class="nav-icon">⚙</span><span>Configuración</span></button>
-    <button id="navPlatformAdmin" data-view="platform-admin" style="display:none"><span class="nav-icon">♜</span><span>Administración</span></button>
+  <nav class="nav" id="primaryNavigation" aria-label="Navegación principal">
+    <button type="button" class="active" data-view="dashboard" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span><span>Inicio</span></button>
+    <button type="button" data-view="agenda"><span class="nav-icon" aria-hidden="true">◷</span><span>Agenda</span></button>
+    <button type="button" data-view="clients"><span class="nav-icon" aria-hidden="true">♙</span><span>Clientes</span></button>
+    <button type="button" data-view="conversations"><span class="nav-icon" aria-hidden="true">◌</span><span>Mensajes</span></button>
+    <div class="nav-more-wrap">
+      <button type="button" class="nav-more-toggle" id="navMoreToggle" aria-expanded="false" aria-controls="navMoreMenu" aria-label="Más opciones">
+        <span class="nav-icon" aria-hidden="true">•••</span><span>Más</span>
+      </button>
+      <div class="nav-more-menu" id="navMoreMenu" role="group" aria-label="Más opciones">
+        <button type="button" data-view="revenue"><span class="nav-icon" aria-hidden="true">$</span><span>Ingresos</span></button>
+        <button type="button" data-view="ai"><span class="nav-icon" aria-hidden="true">✦</span><span>IA</span></button>
+        <button type="button" data-view="marketing"><span class="nav-icon" aria-hidden="true">↗</span><span>Marketing</span></button>
+        <button type="button" data-view="reports"><span class="nav-icon" aria-hidden="true">▥</span><span>Reportes</span></button>
+        <button type="button" data-view="settings"><span class="nav-icon" aria-hidden="true">⚙</span><span>Configuración</span></button>
+        <button type="button" id="navPlatformAdmin" data-view="platform-admin" style="display:none"><span class="nav-icon" aria-hidden="true">♜</span><span>Administración</span></button>
+        <button type="button" class="nav-logout" onclick="logout()"><span class="nav-icon" aria-hidden="true">↪</span><span>Cerrar sesión</span></button>
+      </div>
+    </div>
   </nav>
-  <div class="side-bottom"><button onclick="logout()">Cerrar sesión</button></div>
+  
 </aside>
 <button class="nav-scrim" id="navScrim" type="button" aria-label="Cerrar menú" onclick="toggleMobileNav(false)"></button>
 <main class="main">
@@ -953,8 +982,65 @@ const labels={dashboard:"Inicio",agenda:"Agenda",clients:"Clientes",conversation
 function esc(s){return String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#039;"}[m]))}
 function showToast(message){const t=document.getElementById("toast");if(!t)return;t.textContent=message;t.classList.add("show");clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>t.classList.remove("show"),2400)}
 function closeModal(){const modal=document.getElementById("modal");if(!modal)return;modal.classList.remove("open");state.modalType="";const body=document.getElementById("modalBody");if(body)body.innerHTML=""}
-function go(view,rememberPosition=false){if(view==="platform-admin"&&window.cbIsPlatformAdmin?.()!==true){showToast("No tienes acceso al panel administrativo.");view="dashboard";}if(rememberPosition&&state.view)state.scrollPositions[state.view]=window.scrollY;state.view=view;document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));const target=document.getElementById("view-"+view);if(target)target.classList.add("active");document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===view));const crumb=document.getElementById("crumb");if(crumb)crumb.textContent=labels[view]||view;if(view==="platform-admin"&&window.cbIsPlatformAdmin?.()===true)void window.cbLoadPlatformAdminPanel?.();requestAnimationFrame(()=>{const saved=rememberPosition?state.scrollPositions[view]:null;if(Number.isFinite(saved)){window.scrollTo({top:saved,behavior:"auto"});return;}const topbarH=document.querySelector(".topbar")?.offsetHeight||72;const y=Math.max(0,target?target.getBoundingClientRect().top+window.scrollY-topbarH:0);window.scrollTo({top:y,behavior:"smooth"});});}
-document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>{go(b.dataset.view,true);if(window.innerWidth<=700)toggleMobileNav(false);}));
+function closeMoreMenu(returnFocus=false){
+  const toggle=document.getElementById("navMoreToggle");
+  const menu=document.getElementById("navMoreMenu");
+  if(menu)menu.classList.remove("open");
+  if(toggle)toggle.setAttribute("aria-expanded","false");
+  if(returnFocus)toggle?.focus();
+}
+function go(view,rememberPosition=false){if(view==="platform-admin"&&window.cbIsPlatformAdmin?.()!==true){showToast("No tienes acceso al panel administrativo.");view="dashboard";}if(view==="platform-admin"&&window.cbIsPlatformAdmin?.()===true)void window.cbLoadPlatformAdminPanel?.();
+  if(rememberPosition&&state.view)state.scrollPositions[state.view]=window.scrollY;
+  state.view=view;
+  document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));
+  const target=document.getElementById("view-"+view);
+  if(target)target.classList.add("active");
+  document.querySelectorAll(".nav button[data-view]").forEach(button=>{
+    const active=button.dataset.view===view;
+    button.classList.toggle("active",active);
+    if(active)button.setAttribute("aria-current","page");
+    else button.removeAttribute("aria-current");
+  });
+  const moreViews=["revenue","ai","marketing","reports","settings","platform-admin"];
+  const moreToggle=document.getElementById("navMoreToggle");
+  const moreMenu=document.getElementById("navMoreMenu");
+  const moreActive=moreViews.includes(view);
+  const restoreMoreFocus=Boolean(moreMenu?.contains(document.activeElement));
+  moreMenu?.classList.remove("open");
+  if(moreToggle){
+    moreToggle.classList.toggle("active",moreActive);
+    moreToggle.setAttribute("aria-expanded","false");
+  }
+  if(restoreMoreFocus)moreToggle?.focus();
+  const crumb=document.getElementById("crumb");
+  if(crumb)crumb.textContent=labels[view]||view;
+  requestAnimationFrame(()=>{
+    const saved=rememberPosition?state.scrollPositions[view]:null;
+    if(Number.isFinite(saved)){window.scrollTo({top:saved,behavior:"auto"});return;}
+    const topbarH=document.querySelector(".topbar")?.offsetHeight||72;
+    const y=Math.max(0,target?target.getBoundingClientRect().top+window.scrollY-topbarH:0);
+    window.scrollTo({top:y,behavior:"smooth"});
+  });
+}
+document.querySelectorAll(".nav button[data-view]").forEach(button=>button.addEventListener("click",()=>{
+  go(button.dataset.view,true);
+  if(window.innerWidth<=700)toggleMobileNav(false);
+}));
+const navMoreToggle=document.getElementById("navMoreToggle");
+const navMoreMenu=document.getElementById("navMoreMenu");
+navMoreToggle?.addEventListener("click",()=>{
+  const open=!navMoreMenu?.classList.contains("open");
+  navMoreMenu?.classList.toggle("open",open);
+  navMoreToggle.setAttribute("aria-expanded",String(open));
+});
+document.addEventListener("click",event=>{
+  const wrap=document.querySelector(".nav-more-wrap");
+  if(wrap&&!wrap.contains(event.target))closeMoreMenu();
+});
+document.addEventListener("keydown",event=>{
+  if(event.key==="Escape"&&navMoreMenu?.classList.contains("open"))closeMoreMenu(true);
+});
+
 function toggleMobileNav(force){
   const sidebar=document.querySelector(".sidebar");
   if(!sidebar)return;
@@ -973,7 +1059,7 @@ function toggleMobileNav(force){
     trigger.focus({preventScroll:true});
   }
 }
-document.addEventListener("keydown",event=>{if(event.key==="Escape")toggleMobileNav(false);});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"){closeMoreMenu(true);toggleMobileNav(false);}});
 window.addEventListener("resize",()=>{if(window.innerWidth>700&&document.body.classList.contains("nav-open"))toggleMobileNav(false);});
 function renderOnboarding(){
  const s=document.getElementById("onboardStep"),bar=document.getElementById("progressBar");if(!s||!bar)return;bar.style.width=(state.onboardStep/3*100)+"%";
