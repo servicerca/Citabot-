@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { SUBSCRIPTION_MONTHLY_PRICES_COP } from "../_shared/citabot-pricing.ts";
-import { getExpectedSubscriptionPrice, hasCurrentPaidSubscriptionPeriod, matchesSubscriptionConfiguration } from "../_shared/citabot-payment-validation.ts";
+import { getExpectedSubscriptionPrice, getVerifiedSubscriptionInvoiceDate, matchesSubscriptionConfiguration } from "../_shared/citabot-payment-validation.ts";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(b:unknown,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{...cors,"Content-Type":"application/json"}});
 const url=Deno.env.get("SUPABASE_URL"), key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), mp=Deno.env.get("MERCADOPAGO_ACCESS_TOKEN");
@@ -63,6 +63,23 @@ async function checkPreapproval(id: string): Promise<{
   } catch {
     console.error("CITABOT_CHECKOUT_PREAPPROVAL_LOOKUP_FAILED", JSON.stringify({ code: "network_error" }));
     return { status: null, initPoint: null, autoRecurring: null, currentPeriodEnd: null, httpStatus: null };
+  }
+}
+async function getProviderPayment(id:string):Promise<Record<string,unknown>|null>{
+  if(!mp)throw new Error("MERCADOPAGO_NOT_CONFIGURED");
+  try{
+    const response=await fetch("https://api.mercadopago.com/v1/payments/"+encodeURIComponent(id),{
+      headers:{Authorization:"Bearer "+mp}
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok){
+      console.error("CITABOT_PREMIUM_PAYMENT_LOOKUP_FAILED",JSON.stringify({status:response.status}));
+      return null;
+    }
+    return data&&typeof data==="object"?data as Record<string,unknown>:null;
+  }catch{
+    console.error("CITABOT_PREMIUM_PAYMENT_LOOKUP_FAILED",JSON.stringify({code:"network_error"}));
+    return null;
   }
 }
 async function cancelAndVerifyPreapproval(id: string): Promise<CancellationCheck> {
@@ -200,7 +217,7 @@ Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response("ok",{head
            reconciliation_required:true
          },409);
        }
-       const paidInvoice=await db.from("payments").select("id,created_at")
+       const paidInvoices=await db.from("payments").select("provider_transaction_id")
          .eq("business_id",businessId)
          .eq("provider","mercadopago")
          .eq("provider_reference",String(prior.provider_subscription_id))
@@ -208,15 +225,27 @@ Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response("ok",{head
          .eq("amount",getExpectedSubscriptionPrice(prior.plan) ?? -1)
          .eq("currency","COP")
          .order("created_at",{ascending:false})
-         .limit(1)
-         .maybeSingle();
-       throwOnDbError("premium_confirmed_invoice_lookup",paidInvoice.error);
+         .limit(5);
+       throwOnDbError("premium_confirmed_invoice_lookup",paidInvoices.error);
 
-       const confirmedPeriod=hasCurrentPaidSubscriptionPeriod(
-         remote.status,
-         paidInvoice.data?.created_at,
-         remote.currentPeriodEnd || (typeof prior.current_period_end==="string" ? prior.current_period_end : null)
-       );
+       const verifiedPreapproval={status:remote.status,auto_recurring:remote.autoRecurring};
+       const periodEnd=remote.currentPeriodEnd || (typeof prior.current_period_end==="string" ? prior.current_period_end : null);
+       let verifiedInvoiceDate:string|null=null;
+       for(const row of paidInvoices.data||[]){
+         const paymentId=row?.provider_transaction_id==null?"":String(row.provider_transaction_id);
+         if(!paymentId)continue;
+         const providerPayment=await getProviderPayment(paymentId);
+         if(!providerPayment)continue;
+         const verifiedDate=getVerifiedSubscriptionInvoiceDate(
+           providerPayment,
+           verifiedPreapproval,
+           prior.plan,
+           paymentId,
+           periodEnd
+         );
+         if(verifiedDate){verifiedInvoiceDate=verifiedDate;break;}
+       }
+       const confirmedPeriod=verifiedInvoiceDate!==null;
        if(!confirmedPeriod){
          if(prior.status!=="pending"){
            const mark=await db.from("subscriptions").update({
