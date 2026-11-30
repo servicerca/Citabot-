@@ -89,41 +89,62 @@ test.describe('CitaBot production browser smoke', () => {
     await menuButton.click();
     await expect(sidebar).toHaveClass(/is-open/);
 
-    const options = [
+    const primaryOptions = [
       ['dashboard', 'Inicio'],
       ['agenda', 'Agenda'],
       ['clients', 'Clientes'],
       ['conversations', 'Mensajes'],
-      ['revenue', 'Ingresos'],
-      ['ai', 'IA'],
-      ['marketing', 'Marketing'],
-      ['reports', 'Reportes'],
-      ['settings', 'Configuración'],
     ];
 
-    for (const [view, label] of options) {
+    for (const [view, label] of primaryOptions) {
       await expect(
         page.locator('#primaryNavigation button[data-view="' + view + '"] span:last-child')
       ).toHaveText(label);
     }
 
+    const more = page.locator('#navMoreToggle');
+    const moreMenu = page.locator('#navMoreMenu');
+    await expect(more).toBeVisible();
+    await more.click();
+    await expect(moreMenu).toBeVisible();
+    for (const [view, label] of [
+      ['revenue', 'Ingresos'],
+      ['ai', 'IA'],
+      ['marketing', 'Marketing'],
+      ['reports', 'Reportes'],
+      ['settings', 'Configuración'],
+    ]) {
+      await expect(
+        moreMenu.locator('button[data-view="' + view + '"] span:last-child')
+      ).toHaveText(label);
+    }
+
     await page.locator('#primaryNavigation button[data-view="agenda"]').click();
     await expect(page.locator('#view-agenda')).toHaveClass(/active/);
+    await expect(moreMenu).toBeHidden();
     await expect(sidebar).not.toHaveClass(/is-open/);
 
     await page.setViewportSize({ width: 800, height: 1024 });
     await expect(menuButton).toBeHidden();
     await expect(
       page.locator('#primaryNavigation button[data-view="conversations"] span:last-child')
-    ).toBeVisible();
+    ).toHaveText('Mensajes');
+    await more.click();
+    await expect(moreMenu).toBeVisible();
     await expect(
-      page.locator('#primaryNavigation button[data-view="settings"] span:last-child')
-    ).toBeVisible();
+      moreMenu.locator('button[data-view="settings"] span:last-child')
+    ).toHaveText('Configuración');
+    await page.keyboard.press('Escape');
+    await expect(moreMenu).toBeHidden();
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(
       page.locator('#primaryNavigation button[data-view="agenda"] span:last-child')
     ).toBeVisible();
+    await more.click();
+    await expect(moreMenu).toBeVisible();
+    await page.locator('#crumb').click();
+    await expect(moreMenu).toBeHidden();
     await expect(page.locator('#landing .hero-preview')).toHaveCSS('transform', 'none');
   });
 
