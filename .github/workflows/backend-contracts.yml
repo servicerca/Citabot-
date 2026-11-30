@@ -9,6 +9,7 @@ on:
       - "scripts/check-public-booking-sanitization.mjs"
       - "scripts/check-onboarding-rpc-security.mjs"
       - "scripts/check-trigger-function-privileges.mjs"
+      - "scripts/check-subscription-activation-requires-paid-invoice.mjs"
       - "tests/citabot-onboarding-rpc-*.sql"
       - "tests/citabot-profile-trigger-privilege-*.sql"
       - "tests/citabot-marketing-consent-access*.sql"
@@ -21,6 +22,7 @@ on:
       - "scripts/check-public-booking-sanitization.mjs"
       - "scripts/check-onboarding-rpc-security.mjs"
       - "scripts/check-trigger-function-privileges.mjs"
+      - "scripts/check-subscription-activation-requires-paid-invoice.mjs"
       - "tests/citabot-onboarding-rpc-*.sql"
       - "tests/citabot-profile-trigger-privilege-*.sql"
       - "tests/citabot-marketing-consent-access*.sql"
@@ -71,6 +73,12 @@ jobs:
 
       - name: Test Meta approved marketing-template readiness
         run: deno test supabase/functions/citabot-meta-sync/template-readiness.test.ts
+
+      - name: Test exact Mercado Pago subscription payment and current period validation
+        run: deno test supabase/functions/citabot-mercadopago-webhook/payment-validation.test.ts
+
+      - name: Guard subscription activation on exact current paid invoice
+        run: node scripts/check-subscription-activation-requires-paid-invoice.mjs
 
       - name: Test read-only Mercado Pago credential verification
         run: deno test supabase/functions/citabot-commercial-sync/provider-credentials.test.ts

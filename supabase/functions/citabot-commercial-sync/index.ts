@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { verifyMercadoPagoAccessToken } from "./provider-credentials.ts";
+import { canSyncBoostOrderStatus, getVerifiedSubscriptionInvoiceDate, matchesBoostOrderPayment, matchesSubscriptionConfiguration, resolveCurrentSubscriptionPeriodEnd, getExpectedSubscriptionPrice } from "../_shared/citabot-payment-validation.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -77,6 +78,30 @@ async function syncBoostOrder(order: any, payment: any) {
   }
 
   const status = paymentStatus(payment);
+
+  if (!canSyncBoostOrderStatus(order.status, status)) {
+    console.error("CITABOT_COMMERCIAL_BOOST_STATE_TRANSITION_REJECTED", JSON.stringify({
+      order_id: order.id,
+      current_status: order.status,
+      incoming_status: status,
+    }));
+    return { ignored: true, reason: "boost_order_state_transition" };
+  }
+
+  if (status === "paid" && !matchesBoostOrderPayment(payment, order)) {
+    const expectedAmount = Number(order.amount);
+    const receivedAmount = Number(payment?.transaction_amount);
+    const expectedCurrency = typeof order.currency === "string" ? order.currency.trim().toUpperCase() : "";
+    const receivedCurrency = typeof payment?.currency_id === "string" ? payment.currency_id.trim().toUpperCase() : "";
+    console.error("CITABOT_COMMERCIAL_BOOST_PAYMENT_MISMATCH", JSON.stringify({
+      order_id: order.id,
+      amount_matches: Number.isFinite(receivedAmount) && Number.isFinite(expectedAmount)
+        && Math.round(receivedAmount * 100) === Math.round(expectedAmount * 100),
+      currency_matches: Boolean(expectedCurrency) && expectedCurrency === receivedCurrency,
+    }));
+    return { ignored: true, reason: "boost_payment_amount_currency_mismatch" };
+  }
+
   const amount = Number(payment?.transaction_amount ?? order.amount ?? 0);
   if (!Number.isFinite(amount) || amount < 0) throw new Error("PAYMENT_AMOUNT_INVALID");
   const currency = String(payment?.currency_id || order.currency || "COP");
@@ -221,23 +246,92 @@ Deno.serve(async (req) => {
     const boosts: any[] = [];
 
     const sub = await db.from("subscriptions")
-      .select("id,plan,status,provider,provider_subscription_id")
+      .select("id,plan,status,provider,provider_subscription_id,current_period_end")
       .eq("business_id", businessId).maybeSingle();
     throwOnDbError("subscription_lookup", sub.error);
 
     if (sub.data?.provider === "mercadopago" && sub.data.provider_subscription_id) {
       const remote = await mpGet("/preapproval/" + encodeURIComponent(String(sub.data.provider_subscription_id)));
-      const status = subStatus(String(remote.status || "pending"));
-      if (sub.data.status !== status) {
+      let status = subStatus(String(remote.status || "pending"));
+      let nextPeriodEnd: string | null = typeof sub.data.current_period_end === "string"
+        ? sub.data.current_period_end
+        : null;
+
+      if (status === "active" && !matchesSubscriptionConfiguration(remote, sub.data.plan)) {
+        console.error("CITABOT_COMMERCIAL_SUBSCRIPTION_PREAPPROVAL_MISMATCH", JSON.stringify({
+          business_id: businessId,
+          plan_supported: sub.data.plan === "professional" || sub.data.plan === "premium",
+          amount_is_valid: Number.isFinite(Number(remote?.auto_recurring?.transaction_amount))
+            && Number(remote?.auto_recurring?.transaction_amount) > 0,
+          currency_is_cop: typeof remote?.auto_recurring?.currency_id === "string"
+            && remote.auto_recurring.currency_id.trim().toUpperCase() === "COP",
+          monthly_frequency: remote?.auto_recurring?.frequency === 1
+            && remote?.auto_recurring?.frequency_type === "months",
+        }));
+        status = "past_due";
+      }
+
+      if (status === "active" && matchesSubscriptionConfiguration(remote, sub.data.plan)) {
+        nextPeriodEnd = resolveCurrentSubscriptionPeriodEnd(
+          remote?.next_payment_date,
+          sub.data.current_period_end
+        );
+        const paidInvoices = await db.from("payments").select("provider_transaction_id")
+          .eq("business_id", businessId)
+          .eq("provider", "mercadopago")
+          .eq("provider_reference", String(sub.data.provider_subscription_id))
+          .eq("status", "paid")
+          .eq("amount", getExpectedSubscriptionPrice(sub.data.plan) ?? -1)
+          .eq("currency", "COP")
+          .order("created_at", { ascending: false })
+          .limit(5);
+        throwOnDbError("commercial_subscription_invoice_lookup", paidInvoices.error);
+
+        let verifiedInvoiceDate: string | null = null;
+        for (const row of paidInvoices.data || []) {
+          const paymentId = row?.provider_transaction_id == null ? "" : String(row.provider_transaction_id);
+          if (!paymentId) continue;
+          const providerPayment = await mpGet("/v1/payments/" + encodeURIComponent(paymentId));
+          const verifiedDate = getVerifiedSubscriptionInvoiceDate(
+            providerPayment,
+            remote,
+            sub.data.plan,
+            paymentId,
+            nextPeriodEnd,
+          );
+          if (verifiedDate) {
+            verifiedInvoiceDate = verifiedDate;
+            break;
+          }
+        }
+
+        if (!verifiedInvoiceDate) {
+          const previousPeriodEnd = typeof sub.data.current_period_end === "string"
+            ? Date.parse(sub.data.current_period_end)
+            : Number.NaN;
+          status = Number.isFinite(previousPeriodEnd) && previousPeriodEnd <= Date.now()
+            ? "past_due"
+            : "pending";
+        }
+      }
+
+      if (sub.data.status !== status || sub.data.current_period_end !== nextPeriodEnd) {
         const update = await db.from("subscriptions").update({
           status,
-          current_period_end: remote?.next_payment_date || remote?.auto_recurring?.end_date || null,
+          current_period_end: nextPeriodEnd,
           updated_at: new Date().toISOString(),
         }).eq("id", sub.data.id);
         throwOnDbError("subscription_status_update", update.error);
       }
-      premium = { plan: sub.data.plan, status, provider_subscription_id: sub.data.provider_subscription_id };
+      premium = {
+        plan: sub.data.plan,
+        status,
+        provider_subscription_id: sub.data.provider_subscription_id,
+      };
       if (status === "active" && sub.data.plan === "premium") premium = { ...premium, verified: true };
+      if (status === "past_due" && remote.status === "authorized") {
+        premium = { ...premium, verified: false, reconciliation_required: true };
+      }
     }
 
     const orders = await db.from("directory_boost_orders")
