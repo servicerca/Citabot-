@@ -40,7 +40,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.book_appointment_v3(text,uuid,uuid,text,text,text,timestamptz,text,boolean,boolean,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.book_appointment_v3(text,uuid,uuid,text,text,text,timestamptz,text,boolean,boolean,text) TO service_role;
 
-DO $
+DO $citabot_test$
 DECLARE
   v_business uuid;
   v_service uuid;
@@ -129,4 +129,4 @@ BEGIN
 
   RAISE NOTICE 'OPTIONAL_WHATSAPP_CONSENT_INTEGRATION_OK';
 END
-$$;
+$citabot_test$;
