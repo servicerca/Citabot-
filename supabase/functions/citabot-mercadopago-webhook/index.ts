@@ -203,7 +203,7 @@ async function syncAuthorizedPayment(id:string){
       })
       .eq("id",sub.id)
       .select("id").maybeSingle();
-    throwOnDbError("authorized_payment_subscription_period_update",activation.error);
+    throwOnDbError("authorized_payment_subscription_activation",activation.error);
     if(!activation.data?.id)throw new Error("AUTHORIZED_PAYMENT_SUBSCRIPTION_UPDATE_MISSING");
     return {
       business_id:sub.business_id,
@@ -449,7 +449,7 @@ async function syncPayment(id:string){
       })
       .eq("id",sub.id)
       .select("id").maybeSingle();
-    throwOnDbError("payment_subscription_period_update",activation.error);
+    throwOnDbError("payment_subscription_activation",activation.error);
     if(!activation.data?.id)throw new Error("PAYMENT_SUBSCRIPTION_UPDATE_MISSING");
     return {
       business_id:businessId,
