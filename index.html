@@ -989,11 +989,7 @@ function closeMoreMenu(returnFocus=false){
   if(toggle)toggle.setAttribute("aria-expanded","false");
   if(returnFocus)toggle?.focus();
 }
-function go(view,rememberPosition=false){
-  if(view==="platform-admin"&&window.cbIsPlatformAdmin?.()!==true){
-    showToast("No tienes acceso al panel administrativo.");
-    view="dashboard";
-  }
+function go(view,rememberPosition=false){if(view==="platform-admin"&&window.cbIsPlatformAdmin?.()!==true){showToast("No tienes acceso al panel administrativo.");view="dashboard";}if(view==="platform-admin"&&window.cbIsPlatformAdmin?.()===true)void window.cbLoadPlatformAdminPanel?.();
   if(rememberPosition&&state.view)state.scrollPositions[state.view]=window.scrollY;
   state.view=view;
   document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));
@@ -1018,7 +1014,6 @@ function go(view,rememberPosition=false){
   if(restoreMoreFocus)moreToggle?.focus();
   const crumb=document.getElementById("crumb");
   if(crumb)crumb.textContent=labels[view]||view;
-  if(view==="platform-admin"&&window.cbIsPlatformAdmin?.()===true)void window.cbLoadPlatformAdminPanel?.();
   requestAnimationFrame(()=>{
     const saved=rememberPosition?state.scrollPositions[view]:null;
     if(Number.isFinite(saved)){window.scrollTo({top:saved,behavior:"auto"});return;}
