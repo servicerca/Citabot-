@@ -212,4 +212,73 @@ test.describe('CitaBot production browser smoke', () => {
 
     expect(backendResponse.status()).toBe(400);
     await expect(page.locator('#pbMsg')).not.toContainText(/reserva confirmada/i);
-  });});
+  });
+  
+  test('simplified navigation and accessible More menu at mobile, tablet and desktop', async ({ page }) => {
+    const response = await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    expect(response && response.ok()).toBeTruthy();
+
+    // Expose only the existing shell; this test does not forge a session or mock backend responses.
+    await page.evaluate(() => {
+      document.getElementById('landing')?.classList.remove('active');
+      const app = document.getElementById('app');
+      if (app) app.style.display = 'grid';
+    });
+
+    const sidebar = page.locator('.sidebar');
+    const nav = page.locator('#app nav[aria-label="Navegación principal"]');
+    const mobileToggle = page.locator('#mobileMenuToggle');
+    const more = page.locator('#navMoreToggle');
+    const menu = page.locator('#navMoreMenu');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(mobileToggle).toBeVisible();
+    await mobileToggle.click();
+    await expect(sidebar).toHaveClass(/is-open/);
+    await expect(nav).toBeVisible();
+    for (const [view, label] of [
+      ['dashboard', 'Inicio'], ['agenda', 'Agenda'], ['clients', 'Clientes'], ['conversations', 'Mensajes']
+    ]) {
+      await expect(nav.locator('button[data-view="' + view + '"]')).toContainText(label);
+    }
+    await expect(more).toBeVisible();
+    await more.click();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    await expect(menu).toBeVisible();
+    await page.getByRole('button', { name: 'Reportes' }).click();
+    await expect(page.locator('#view-reports')).toHaveClass(/active/);
+    await expect(page.locator('#crumb')).toHaveText('Reportes');
+    await expect(menu).toBeHidden();
+    await expect(sidebar).not.toHaveClass(/is-open/);
+
+    // Tablet: labels remain visible and the secondary menu can be operated without a drawer toggle.
+    await page.setViewportSize({ width: 800, height: 900 });
+    await expect(mobileToggle).toBeHidden();
+    const tabletWidth = await sidebar.evaluate(el => el.getBoundingClientRect().width);
+    expect(tabletWidth).toBeGreaterThanOrEqual(200);
+    await expect(nav.locator('button[data-view="agenda"] span:last-child')).toBeVisible();
+    await more.click();
+    await expect(menu).toBeVisible();
+    await page.getByRole('button', { name: 'Ingresos' }).click();
+    await expect(page.locator('#view-revenue')).toHaveClass(/active/);
+    await expect(menu).toBeHidden();
+    await expect(more).toBeFocused();
+
+    await more.click();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await more.click();
+    await page.locator('#crumb').click();
+    await expect(menu).toBeHidden();
+
+    // Desktop: keep the full sidebar and deny the protected admin route for a public session.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const desktopWidth = await sidebar.evaluate(el => el.getBoundingClientRect().width);
+    expect(desktopWidth).toBeGreaterThanOrEqual(240);
+    await page.evaluate(() => go('platform-admin'));
+    await expect(page.locator('#view-platform-admin')).not.toHaveClass(/active/);
+    await expect(page.locator('#view-dashboard')).toHaveClass(/active/);
+  });
+
+});
