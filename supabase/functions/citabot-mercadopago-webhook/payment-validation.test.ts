@@ -7,6 +7,7 @@ import {
   hasCurrentPaidSubscriptionPeriod,
   resolveCurrentSubscriptionPeriodEnd,
   getExpectedSubscriptionPrice,
+  getVerifiedSubscriptionInvoiceDate,
 } from "./payment-validation.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
