@@ -13,9 +13,12 @@ export type BoostOrderExpectation = {
 };
 
 export type ProviderSubscriptionPayment = {
+  id?: unknown;
   status?: unknown;
   transaction_amount?: unknown;
   currency_id?: unknown;
+  date_approved?: unknown;
+  date_created?: unknown;
 };
 
 export type ProviderSubscriptionConfiguration = {
@@ -203,6 +206,37 @@ export function hasCurrentPaidSubscriptionPeriod(
     && invoiceMs <= nowMs + allowedFutureSkewMs
     && invoiceMs <= endMs
     && invoiceMs >= endMs - maximumMonthlyWindowMs;
+}
+
+
+/**
+ * Re-check a ledger payment against Mercado Pago's authoritative payment
+ * response before a recovery/sync path grants access. Local created_at is not
+ * the provider approval timestamp and must never stand in for it.
+ */
+export function getVerifiedSubscriptionInvoiceDate(
+  payment: ProviderSubscriptionPayment,
+  preapproval: ProviderSubscriptionConfiguration | null | undefined,
+  plan: unknown,
+  expectedPaymentId: unknown,
+  periodEnd: unknown,
+  nowMs: number = Date.now(),
+): string | null {
+  const returnedId = payment.id == null ? "" : String(payment.id);
+  const expectedId = expectedPaymentId == null ? "" : String(expectedPaymentId);
+  if (!returnedId || !expectedId || returnedId !== expectedId) return null;
+  if (!matchesSubscriptionActivation(payment, preapproval, plan)) return null;
+
+  const invoiceDate = typeof payment.date_approved === "string" && payment.date_approved.trim() !== ""
+    ? payment.date_approved
+    : typeof payment.date_created === "string" && payment.date_created.trim() !== ""
+      ? payment.date_created
+      : null;
+  if (!invoiceDate || !preapproval) return null;
+
+  return hasCurrentPaidSubscriptionPeriod(preapproval.status, invoiceDate, periodEnd, nowMs)
+    ? invoiceDate
+    : null;
 }
 
 /**
