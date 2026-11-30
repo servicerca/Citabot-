@@ -248,6 +248,42 @@ Deno.test("paid-plan prices are explicit and unsupported plans have no price", (
 });
 
 
+
+Deno.test("subscription recovery validates the provider payment ID, exact invoice and original approval date", () => {
+  const now = Date.parse("2026-11-09T12:00:00.000Z");
+  const periodEnd = "2026-12-09T12:00:00.000Z";
+  const approvalDate = "2026-11-09T11:50:00.000Z";
+  const preapproval = {
+    status: "authorized",
+    auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: 59900, currency_id: "COP" },
+  };
+  const payment = {
+    id: 987654,
+    status: "approved",
+    transaction_amount: 59900,
+    currency_id: "COP",
+    date_approved: approvalDate,
+    date_created: "2026-11-09T11:49:00.000Z",
+  };
+
+  assert(getVerifiedSubscriptionInvoiceDate(payment, preapproval, "professional", "987654", periodEnd, now) === approvalDate,
+    "A provider-confirmed exact paid invoice in the current cycle must be accepted.");
+  assert(getVerifiedSubscriptionInvoiceDate(payment, preapproval, "professional", "different-id", periodEnd, now) === null,
+    "A different provider payment ID must fail closed.");
+  assert(getVerifiedSubscriptionInvoiceDate({ ...payment, transaction_amount: 59899 }, preapproval, "professional", "987654", periodEnd, now) === null,
+    "An underpayment must not activate the plan.");
+  assert(getVerifiedSubscriptionInvoiceDate({ ...payment, currency_id: "USD" }, preapproval, "professional", "987654", periodEnd, now) === null,
+    "A non-COP invoice must not activate the plan.");
+  assert(getVerifiedSubscriptionInvoiceDate({ ...payment, date_approved: "2026-10-01T12:00:00.000Z" }, preapproval, "professional", "987654", periodEnd, now) === null,
+    "A previous billing cycle must not renew access.");
+  assert(getVerifiedSubscriptionInvoiceDate({ ...payment, date_approved: "2026-11-09T12:10:00.000Z" }, preapproval, "professional", "987654", periodEnd, now) === null,
+    "A future-dated approval must fail closed.");
+  assert(getVerifiedSubscriptionInvoiceDate(payment, { ...preapproval, auto_recurring: { ...preapproval.auto_recurring, transaction_amount: 59901 } }, "professional", "987654", periodEnd, now) === null,
+    "A mismatched recurring contract must fail closed.");
+  assert(getVerifiedSubscriptionInvoiceDate(payment, null, "professional", "987654", periodEnd, now) === null,
+    "Missing preapproval data must fail closed.");
+});
+
 Deno.test("subscription period uses next billing date and rejects invalid dates", () => {
   const nextCharge = "2026-12-09T12:00:00.000Z";
   const storedPeriod = "2026-11-30T12:00:00.000Z";
