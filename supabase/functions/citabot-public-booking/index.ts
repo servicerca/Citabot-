@@ -33,7 +33,6 @@ const MARKETING_CONSENT_VERSION = "2026-11-26-marketing-v1";
 // an unauthenticated caller. Unexpected PostgREST/Postgres errors stay private.
 const CLIENT_BOOKING_ERRORS = new Map<string, SafeClientError>([
   ["Debes aceptar la política de privacidad para reservar", { status: 400, message: "Debes aceptar la política de privacidad para reservar." }],
-  ["Debes aceptar el contacto por WhatsApp para gestionar esta reserva", { status: 400, message: "Debes aceptar el contacto por WhatsApp para gestionar esta reserva." }],
   ["Negocio no disponible", { status: 404, message: "Negocio no disponible." }],
   ["Servicio no disponible", { status: 404, message: "Servicio no disponible." }],
   ["Profesional no disponible", { status: 404, message: "Profesional no disponible." }],
@@ -42,11 +41,11 @@ const CLIENT_BOOKING_ERRORS = new Map<string, SafeClientError>([
   ["La reserva no puede superar 365 días de anticipación", { status: 400, message: "La reserva no puede superar 365 días de anticipación." }],
   ["Nombre requerido", { status: 400, message: "Debes indicar tu nombre." }],
   ["Nombre demasiado largo", { status: 400, message: "El nombre es demasiado largo." }],
-  ["WhatsApp requerido", { status: 400, message: "Debes indicar un número de WhatsApp." }],
-  ["WhatsApp demasiado largo", { status: 400, message: "El número de WhatsApp es demasiado largo." }],
+  ["Teléfono de contacto requerido", { status: 400, message: "Debes indicar un teléfono de contacto." }],
+  ["Teléfono de contacto demasiado largo", { status: 400, message: "El teléfono de contacto es demasiado largo." }],
   ["Email demasiado largo", { status: 400, message: "El correo electrónico es demasiado largo." }],
   ["Nota demasiado larga", { status: 400, message: "La nota es demasiado larga." }],
-  ["WhatsApp no válido", { status: 400, message: "El número de WhatsApp no es válido." }],
+  ["Teléfono de contacto no válido", { status: 400, message: "El teléfono de contacto no es válido." }],
   ["El negocio está cerrado ese día", { status: 400, message: "El negocio está cerrado ese día." }],
   ["La hora está fuera del horario del negocio", { status: 400, message: "La hora está fuera del horario del negocio." }],
   ["Ese profesional ya tiene una cita en ese horario.", { status: 409, message: "Ese profesional ya tiene una cita en ese horario." }],
@@ -168,8 +167,8 @@ Deno.serve(async (req) => {
     if (staffRaw && !UUID_PATTERN.test(staffRaw)) {
       return json({ ok: false, error: "El identificador del profesional no es válido." }, 400);
     }
-    if (!privacyConsent || !whatsappConsent) {
-      return json({ ok: false, error: "Debes aceptar privacidad y el uso de WhatsApp para gestionar la reserva." }, 400);
+    if (!privacyConsent) {
+      return json({ ok: false, error: "Debes aceptar la política de privacidad para reservar." }, 400);
     }
     if (customerName.length > 120 || customerPhone.length > 40 || customerEmail.length > 160 || customerNotes.length > 1000) {
       return json({ ok: false, error: "Datos demasiado largos." }, 400);
