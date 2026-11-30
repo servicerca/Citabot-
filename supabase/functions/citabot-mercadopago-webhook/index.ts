@@ -91,7 +91,7 @@ async function syncSubscription(id:string){
     if(!paidPeriodConfirmed){
       console.info("CITABOT_SUBSCRIPTION_AWAITING_CONFIRMED_INVOICE",JSON.stringify({
         business_id:local.business_id,
-        paid_invoice_found:Boolean(paidInvoice?.id),
+        paid_invoice_found:Boolean(verifiedInvoiceDate),
         current_period_confirmed:Boolean(nextPeriodEnd)
       }));
     }
