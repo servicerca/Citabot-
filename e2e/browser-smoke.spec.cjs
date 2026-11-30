@@ -93,7 +93,7 @@ test.describe('CitaBot production browser smoke', () => {
       ['dashboard', 'Inicio'],
       ['agenda', 'Agenda'],
       ['clients', 'Clientes'],
-      ['conversations', 'Conversaciones'],
+      ['conversations', 'Mensajes'],
       ['revenue', 'Ingresos'],
       ['ai', 'IA'],
       ['marketing', 'Marketing'],

@@ -18,6 +18,7 @@ on:
       - "scripts/check-responsive-layout.mjs"
       - "scripts/check-agenda-usability.mjs"
       - "scripts/check-simple-navigation.mjs"
+      - "e2e/browser-smoke.spec.cjs"
       - ".github/workflows/pages.yml"
       - ".github/workflows/browser-e2e.yml"
   workflow_dispatch:
