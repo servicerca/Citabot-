@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { verifyMercadoPagoAccessToken } from "./provider-credentials.ts";
-import { canSyncBoostOrderStatus, hasCurrentPaidSubscriptionPeriod, matchesBoostOrderPayment, matchesSubscriptionConfiguration, resolveCurrentSubscriptionPeriodEnd, getExpectedSubscriptionPrice } from "../_shared/citabot-payment-validation.ts";
+import { canSyncBoostOrderStatus, getVerifiedSubscriptionInvoiceDate, matchesBoostOrderPayment, matchesSubscriptionConfiguration, resolveCurrentSubscriptionPeriodEnd, getExpectedSubscriptionPrice } from "../_shared/citabot-payment-validation.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -272,7 +272,11 @@ Deno.serve(async (req) => {
       }
 
       if (status === "active" && matchesSubscriptionConfiguration(remote, sub.data.plan)) {
-        const paidInvoice = await db.from("payments").select("id,created_at")
+        nextPeriodEnd = resolveCurrentSubscriptionPeriodEnd(
+          remote?.next_payment_date,
+          sub.data.current_period_end
+        );
+        const paidInvoices = await db.from("payments").select("provider_transaction_id")
           .eq("business_id", businessId)
           .eq("provider", "mercadopago")
           .eq("provider_reference", String(sub.data.provider_subscription_id))
@@ -280,14 +284,28 @@ Deno.serve(async (req) => {
           .eq("amount", getExpectedSubscriptionPrice(sub.data.plan) ?? -1)
           .eq("currency", "COP")
           .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        throwOnDbError("commercial_subscription_invoice_lookup", paidInvoice.error);
-        nextPeriodEnd = resolveCurrentSubscriptionPeriodEnd(
-          remote?.next_payment_date,
-          sub.data.current_period_end
-        );
-        if (!hasCurrentPaidSubscriptionPeriod(remote.status, paidInvoice.data?.created_at, nextPeriodEnd)) {
+          .limit(5);
+        throwOnDbError("commercial_subscription_invoice_lookup", paidInvoices.error);
+
+        let verifiedInvoiceDate: string | null = null;
+        for (const row of paidInvoices.data || []) {
+          const paymentId = row?.provider_transaction_id == null ? "" : String(row.provider_transaction_id);
+          if (!paymentId) continue;
+          const providerPayment = await mpGet("/v1/payments/" + encodeURIComponent(paymentId));
+          const verifiedDate = getVerifiedSubscriptionInvoiceDate(
+            providerPayment,
+            remote,
+            sub.data.plan,
+            paymentId,
+            nextPeriodEnd,
+          );
+          if (verifiedDate) {
+            verifiedInvoiceDate = verifiedDate;
+            break;
+          }
+        }
+
+        if (!verifiedInvoiceDate) {
           const previousPeriodEnd = typeof sub.data.current_period_end === "string"
             ? Date.parse(sub.data.current_period_end)
             : Number.NaN;
