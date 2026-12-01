@@ -97,14 +97,19 @@ function timeToMinutes(value: string | null | undefined): number | null {
   if (!match) return null;
   const hour = Number(match[1]);
   const minute = Number(match[2]);
-  if (hour > 23 || minute > 59) return null;
+  if (hour > 24 || minute > 59 || (hour === 24 && minute !== 0)) return null;
   return hour * 60 + minute;
 }
 
 export function zonedLocalDateTimeToUtc(date: string, time: string, timeZone: string): Date | null {
   if (!isValidDate(date) || timeToMinutes(time) === null) return null;
-  const [year, month, day] = date.split("-").map(Number);
-  const [hour, minute] = time.split(":").map(Number);
+  let [year, month, day] = date.split("-").map(Number);
+  let [hour, minute] = time.split(":").map(Number);
+  if (hour === 24) {
+    const next = addCalendarDays(date, 1).split("-").map(Number);
+    [year, month, day] = next;
+    hour = 0;
+  }
   let timestamp = Date.UTC(year, month - 1, day, hour, minute);
   try {
     const formatter = new Intl.DateTimeFormat("en-CA", {
@@ -121,6 +126,11 @@ export function zonedLocalDateTimeToUtc(date: string, time: string, timeZone: st
       if (adjustment === 0) break;
       timestamp += adjustment;
     }
+    const finalParts = Object.fromEntries(formatter.formatToParts(new Date(timestamp))
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, Number(part.value)]));
+    if (finalParts.year !== year || finalParts.month !== month || finalParts.day !== day ||
+        finalParts.hour !== hour || finalParts.minute !== minute) return null;
   } catch {
     return null;
   }
@@ -274,7 +284,7 @@ export function formatAvailabilityReply(input: {
   }
 
   const options = input.slots.map((slot) => {
-    const staff = input.staffWasRequested ? "" : (slot.staffNames.length ? ` ( ${slot.staffNames.slice(0, 3).join(", ")} )` : "");
+    const staff = input.staffWasRequested ? "" : (slot.staffNames.length ? ` (${slot.staffNames.slice(0, 3).join(", ")})` : "");
     return `${slot.time}${staff}`;
   }).join(", ");
   const requestedAvailable = Boolean(input.requestedTime && input.slots.some((slot) => slot.time === input.requestedTime));
