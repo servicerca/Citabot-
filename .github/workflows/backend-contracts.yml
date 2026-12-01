@@ -64,6 +64,9 @@ jobs:
       - name: Test WhatsApp assistant truthfulness and booking boundaries
         run: deno test supabase/functions/citabot-whatsapp-webhook/assistant-policy.test.ts
 
+      - name: Test WhatsApp timezone-aware live availability and no-booking guarantee
+        run: deno test supabase/functions/citabot-whatsapp-webhook/availability.test.ts
+
       - name: Test CitaBot platform-admin pagination boundaries
         run: deno test supabase/functions/citabot-platform-admin/pagination.test.ts 
 
