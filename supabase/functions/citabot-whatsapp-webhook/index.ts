@@ -80,6 +80,10 @@ async function aiReply(businessId:string,text:string,customerId:string,customerN
  if(request.state==="needs_date"){
   return `Para ${request.service.name}, ¿qué día te gustaría venir?`;
  }
+ if(request.state==="needs_staff"){
+  const names=request.availableStaff.map((person:any)=>person.name).join(", ");
+  return `¿Con qué profesional deseas reservar? Los disponibles en el negocio son: ${names}.`;
+ }
  if(request.state==="ready"){
   const today=parseRequestedLocalDate("hoy",now,timeZone);
   if(!today)throw new Error("BUSINESS_LOCAL_DATE_UNAVAILABLE");
