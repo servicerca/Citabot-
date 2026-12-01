@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { resolveConfiguredOpenAiModel } from "./model-config.ts";
 import { buildWhatsAppAssistantPrompt } from "./assistant-policy.ts";
-import { computeAvailabilitySlots, formatAvailabilityReply, parseAvailabilityRequest, parseRequestedLocalDate, zonedLocalDateTimeToUtc } from "./availability.ts";
+import { buildAvailabilityConversationText, computeAvailabilitySlots, formatAvailabilityReply, parseAvailabilityRequest, parseRequestedLocalDate, zonedLocalDateTimeToUtc } from "./availability.ts";
 import { validateWhatsAppWebhookChallenge } from "./webhook-verification.ts";
 import { buildOpenAiUsageEvent, parseOpenAiRateCard } from "../_shared/openai-usage.ts";
 import { ensureWhatsAppOptOutRecorded, isWhatsAppOptOut } from "./opt-out.ts";
@@ -67,7 +67,9 @@ async function aiReply(businessId:string,text:string,customerId:string,customerN
  const now=new Date();
  const activeServices=services.data||[];
  const activeStaff=staff.data||[];
- const request=parseAvailabilityRequest(text,{
+ const conversationMessages=(recent.data||[]).reverse();
+ const availabilityText=buildAvailabilityConversationText(conversationMessages,text);
+ const request=parseAvailabilityRequest(availabilityText,{
   now,
   timeZone,
   services:activeServices.map((item:any)=>({id:String(item.id),name:String(item.name),duration_minutes:Number(item.duration_minutes)})),
