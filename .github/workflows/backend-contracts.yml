@@ -9,6 +9,8 @@ on:
       - "scripts/check-public-booking-sanitization.mjs"
       - "scripts/check-onboarding-rpc-security.mjs"
       - "scripts/check-trigger-function-privileges.mjs"
+      - "scripts/check-booking-channel-metrics.mjs"
+      - "index.html"
       - "tests/citabot-onboarding-rpc-*.sql"
       - "tests/citabot-profile-trigger-privilege-*.sql"
       - "tests/citabot-marketing-consent-access*.sql"
@@ -21,6 +23,8 @@ on:
       - "scripts/check-public-booking-sanitization.mjs"
       - "scripts/check-onboarding-rpc-security.mjs"
       - "scripts/check-trigger-function-privileges.mjs"
+      - "scripts/check-booking-channel-metrics.mjs"
+      - "index.html"
       - "tests/citabot-onboarding-rpc-*.sql"
       - "tests/citabot-profile-trigger-privilege-*.sql"
       - "tests/citabot-marketing-consent-access*.sql"
@@ -102,6 +106,9 @@ jobs:
 
       - name: Guard trigger-only profile function privileges
         run: node scripts/check-trigger-function-privileges.mjs
+
+      - name: Verify truthful public booking channel metrics
+        run: node scripts/check-booking-channel-metrics.mjs
 
       - name: Verify public and protected production function contracts
         if: github.event_name != 'pull_request'
