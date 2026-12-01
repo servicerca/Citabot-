@@ -177,9 +177,10 @@ export function parseAvailabilityRequest(
   const date = parseRequestedLocalDate(message, options.now, options.timeZone);
   if (!date) return { state: "needs_date", service };
 
+  const messageWords = new Set(text.split(" "));
   const staffMatches = options.staff.filter((person) => {
     const tokens = normalizeAvailabilityText(person.name).split(" ").filter((word) => word.length >= 3);
-    return tokens.some((token) => text.includes(token));
+    return tokens.some((token) => messageWords.has(token));
   });
   if (staffMatches.length > 1) {
     return { state: "needs_staff", service, date, availableStaff: staffMatches };
