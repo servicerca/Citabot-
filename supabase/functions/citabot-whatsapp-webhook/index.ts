@@ -29,6 +29,25 @@ async function verifySignature(raw:string,s:string|null){if(!APP_SECRET||!s?.sta
 async function graphPost(phoneId:string,path:string,payload:unknown){if(!ACCESS_TOKEN)throw new Error("WHATSAPP_ACCESS_TOKEN is missing");const r=await fetch(`https://graph.facebook.com/v26.0/${phoneId}/${path}`,{method:"POST",headers:{Authorization:`Bearer ${ACCESS_TOKEN}`,"Content-Type":"application/json"},body:JSON.stringify(payload)});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(`Meta Graph API ${path} failed (${r.status})`);return data}
 async function sendWhatsAppText(phoneId:string,to:string,body:string){return graphPost(phoneId,"messages",{messaging_product:"whatsapp",recipient_type:"individual",to,type:"text",text:{preview_url:false,body}})}async function markRead(phoneId:string,messageId:string){try{await graphPost(phoneId,"messages",{messaging_product:"whatsapp",status:"read",message_id:messageId})}catch(e){logBackendFailure("CITABOT_READ_RECEIPT_FAILED",e)}}
 function automaticReply(t:string,businessName:string){const n=t.trim().toLowerCase();if(/\b(hola|buenas|hey|buenos días|buenas tardes|buenas noches)\b/.test(n))return `Hola 👋 Soy CitaBot de ${businessName}. Puedo ayudarte con citas, servicios y reservas. ¿Qué necesitas?`;if(/\b(cita|reserva|agenda|disponib|horario)\b/.test(n))return `Claro 👍 Puedo ayudarte a gestionar una cita o reserva. Dime qué servicio necesitas y qué día te interesa.`;if(/\b(servicio|servicios|precio|precios|costo|costos)\b/.test(n))return `Con gusto. Dime qué servicio te interesa y te doy la información disponible.`;return `Gracias por escribir a ${businessName} 👋. Puedo ayudarte con citas, reservas y servicios. Cuéntame qué necesitas.`}
+async function loadDayAppointments(businessId:string,dayStart:Date,dayEnd:Date){
+ const rows:any[]=[];
+ const pageSize=500;
+ for(let offset=0;offset<5000;offset+=pageSize){
+  const {data,error}=await sb.from("appointments")
+   .select("staff_id,starts_at,ends_at,status")
+   .eq("business_id",businessId)
+   .lt("starts_at",dayEnd.toISOString())
+   .gt("ends_at",dayStart.toISOString())
+   .order("starts_at",{ascending:true})
+   .range(offset,offset+pageSize-1);
+  if(error)throw error;
+  rows.push(...(data||[]));
+  if(!data||data.length<pageSize)return rows;
+ }
+ // Fail closed rather than report a false free slot if an exceptionally busy
+ // business exceeds the safety cap. A caller can retry after narrowing the date.
+ throw new Error("AVAILABILITY_APPOINTMENT_LIMIT_REACHED");
+}
 async function aiReply(businessId:string,text:string,customerId:string,customerName:string,businessName:string){
  const [biz,services,hours,recent,staff]=await Promise.all([
   sb.from("businesses").select("name,description,category,city,phone,whatsapp,timezone").eq("id",businessId).maybeSingle(),
@@ -63,10 +82,11 @@ async function aiReply(businessId:string,text:string,customerId:string,customerN
  }
  if(request.state==="ready"){
   const today=parseRequestedLocalDate("hoy",now,timeZone);
+  if(!today)throw new Error("BUSINESS_LOCAL_DATE_UNAVAILABLE");
   const latest=new Date(`${today}T12:00:00Z`);
   latest.setUTCDate(latest.getUTCDate()+365);
   const latestDate=latest.toISOString().slice(0,10);
-  if(!today||request.date<today||request.date>latestDate){
+  if(request.date<today||request.date>latestDate){
    return "Puedo revisar fechas desde hoy y hasta los próximos 365 días. ¿Qué otra fecha te sirve?";
   }
   const nextDate=new Date(`${request.date}T00:00:00Z`);
@@ -75,13 +95,7 @@ async function aiReply(businessId:string,text:string,customerId:string,customerN
   const dayStart=zonedLocalDateTimeToUtc(request.date,"00:00",timeZone);
   const dayEnd=zonedLocalDateTimeToUtc(followingDate,"00:00",timeZone);
   if(!dayStart||!dayEnd)throw new Error("INVALID_BUSINESS_LOCAL_DAY");
-  const {data:appointments,error:appointmentsError}=await sb.from("appointments")
-   .select("staff_id,starts_at,ends_at,status")
-   .eq("business_id",businessId)
-   .lt("starts_at",dayEnd.toISOString())
-   .gt("ends_at",dayStart.toISOString())
-   .limit(2000);
-  if(appointmentsError)throw appointmentsError;
+  const appointments=await loadDayAppointments(businessId,dayStart,dayEnd);
   const availability=computeAvailabilitySlots({
    date:request.date,
    timeZone,
@@ -90,7 +104,7 @@ async function aiReply(businessId:string,text:string,customerId:string,customerN
    serviceDurationMinutes:Number(request.service.duration_minutes),
    staff:activeStaff.map((item:any)=>({id:String(item.id),name:String(item.name)})),
    selectedStaffId:request.staff?.id||null,
-   appointments:appointments||[],
+   appointments,
    requestedTime:request.requestedTime,
    maxSlots:5
   });
