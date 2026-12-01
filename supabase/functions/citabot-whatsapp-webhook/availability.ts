@@ -147,13 +147,22 @@ export function parseAvailabilityRequest(
   const bookingIntent = /\b(cita|reserv|disponib|hay espacio|tienen espacio|agenda|agendar|turno)\b/.test(text);
   if (!bookingIntent) return { state: "not_booking" };
 
-  const serviceMatches = options.services.filter((service) => {
-    const name = normalizeAvailabilityText(service.name);
-    return name.length >= 2 && text.includes(name);
-  }).sort((a, b) => normalizeAvailabilityText(b.name).length - normalizeAvailabilityText(a.name).length);
-  if (!serviceMatches.length) return { state: "needs_service" };
+  const rankedServices = options.services.map((service) => {
+    const words = normalizeAvailabilityText(service.name).split(" ").filter((word) => word.length >= 4);
+    const fullNameMatch = normalizeAvailabilityText(service.name).length >= 2 &&
+      text.includes(normalizeAvailabilityText(service.name));
+    const matchedWords = words.filter((word) => text.includes(word)).length;
+    const score = fullNameMatch ? 100 + words.length : (words.length ? matchedWords / words.length : 0);
+    return { service, score, fullNameMatch };
+  }).filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score || normalizeAvailabilityText(b.service.name).length - normalizeAvailabilityText(a.service.name).length);
+  if (!rankedServices.length) return { state: "needs_service" };
+  if (rankedServices.length > 1 && rankedServices[0].score === rankedServices[1].score &&
+      !rankedServices[0].fullNameMatch && !rankedServices[1].fullNameMatch) {
+    return { state: "needs_service" };
+  }
 
-  const service = serviceMatches[0];
+  const service = rankedServices[0].service;
   const date = parseRequestedLocalDate(message, options.now, options.timeZone);
   if (!date) return { state: "needs_date", service };
 
