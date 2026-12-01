@@ -303,3 +303,55 @@ export function formatAvailabilityReply(input: {
   }
   return `Al consultar la agenda, estos horarios aparecen libres para ${input.serviceName} el ${dateLabel}: ${options}. Son horarios sujetos a confirmación al completar la reserva; todavía no hay ninguna cita apartada.`;
 }
+
+
+export type AvailabilityConversationMessage = { direction: string; body: string };
+
+export function buildAvailabilityConversationText(
+  recentMessages: AvailabilityConversationMessage[],
+  currentMessage: string,
+): string {
+  const history = recentMessages.map((message) => ({
+    direction: message.direction,
+    body: String(message.body ?? ""),
+  }));
+
+  // The inbound message that triggered this reply is already stored before
+  // aiReply runs. Remove that one copy so it is not repeated in the context.
+  const last = history[history.length - 1];
+  if (
+    last?.direction === "inbound" &&
+    normalizeAvailabilityText(last.body) === normalizeAvailabilityText(currentMessage)
+  ) {
+    history.pop();
+  }
+
+  let assistantIndex = -1;
+  for (let index = history.length - 1; index >= 0; index--) {
+    if (history[index].direction === "outbound") {
+      assistantIndex = index;
+      break;
+    }
+  }
+  if (assistantIndex < 0) return currentMessage;
+
+  const assistantPrompt = normalizeAvailabilityText(history[assistantIndex].body);
+  const awaitingService =
+    /\b(que servicio|cual servicio|que tipo de servicio)\b/.test(assistantPrompt);
+  const awaitingDate =
+    /\b(que dia|que fecha|cuando te gustaria|cuando deseas venir|que dia te gustaria venir)\b/.test(assistantPrompt);
+  const awaitingStaff =
+    /\b(con que profesional|que profesional|cual profesional|elige un profesional|selecciona un profesional)\b/.test(assistantPrompt);
+
+  if (!awaitingService && !awaitingDate && !awaitingStaff) return currentMessage;
+
+  // Only carry forward the most recent customer message immediately before
+  // the assistant's unanswered follow-up; do not blend older unrelated topics.
+  for (let index = assistantIndex - 1; index >= 0; index--) {
+    const message = history[index];
+    if (message.direction !== "inbound" || !message.body.trim()) continue;
+    return `${message.body.trim()} ${currentMessage.trim()}`.trim();
+  }
+
+  return currentMessage;
+}

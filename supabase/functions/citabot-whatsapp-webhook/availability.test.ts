@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert";
 import {
+  buildAvailabilityConversationText,
   computeAvailabilitySlots,
   formatAvailabilityReply,
   parseAvailabilityRequest,
@@ -144,4 +145,61 @@ Deno.test("asks for one missing detail rather than guessing service or date", ()
     now, timeZone: "America/Bogota",
     services: [{ id: "s1", name: "Corte", duration_minutes: 30 }], staff: [],
   }).state, "needs_date");
+});
+
+Deno.test("carries a service request forward when the assistant asks for a date", () => {
+  const result = buildAvailabilityConversationText([
+    { direction: "inbound", body: "Quiero una cita para corte de cabello" },
+    { direction: "outbound", body: "Para corte de cabello, ¿qué día te gustaría venir?" },
+    { direction: "inbound", body: "Mañana" },
+  ], "Mañana");
+  assertEquals(result, "Quiero una cita para corte de cabello Mañana");
+  const request = parseAvailabilityRequest(result, {
+    now, timeZone: "America/Bogota",
+    services: [{ id: "s1", name: "Corte de cabello", duration_minutes: 30 }],
+    staff: [],
+  });
+  assertEquals(request.state, "ready");
+  if (request.state === "ready") assertEquals(request.date, "2026-12-02");
+});
+
+Deno.test("carries a date forward when the assistant asks which service", () => {
+  const result = buildAvailabilityConversationText([
+    { direction: "inbound", body: "Quiero reservar mañana" },
+    { direction: "outbound", body: "¿Qué servicio deseas reservar? Estos son los servicios activos: corte, barba." },
+    { direction: "inbound", body: "Corte" },
+  ], "Corte");
+  assertEquals(result, "Quiero reservar mañana Corte");
+  const request = parseAvailabilityRequest(result, {
+    now, timeZone: "America/Bogota",
+    services: [{ id: "s1", name: "Corte", duration_minutes: 30 }],
+    staff: [],
+  });
+  assertEquals(request.state, "ready");
+  if (request.state === "ready") assertEquals(request.service.id, "s1");
+});
+
+Deno.test("carries booking context forward when the assistant asks for a professional", () => {
+  const result = buildAvailabilityConversationText([
+    { direction: "inbound", body: "Quiero una cita para corte mañana con María" },
+    { direction: "outbound", body: "¿Con qué profesional deseas reservar? Los disponibles en el negocio son: Juan, Ana." },
+    { direction: "inbound", body: "Con Juan" },
+  ], "Con Juan");
+  assertEquals(result, "Quiero una cita para corte mañana con María Con Juan");
+  const request = parseAvailabilityRequest(result, {
+    now, timeZone: "America/Bogota",
+    services: [{ id: "s1", name: "Corte", duration_minutes: 30 }],
+    staff: [{ id: "st1", name: "Juan Pérez" }, { id: "st2", name: "Ana Gómez" }],
+  });
+  assertEquals(request.state, "ready");
+  if (request.state === "ready") assertEquals(request.staff?.id, "st1");
+});
+
+Deno.test("does not mix unrelated chat when no booking follow-up is pending", () => {
+  const result = buildAvailabilityConversationText([
+    { direction: "inbound", body: "Gracias por la información" },
+    { direction: "outbound", body: "Con gusto, ¿en qué más puedo ayudarte?" },
+    { direction: "inbound", body: "Mañana" },
+  ], "Mañana");
+  assertEquals(result, "Mañana");
 });
