@@ -61,6 +61,9 @@ jobs:
       - name: Test explicit OpenAI model configuration and safe fallback
         run: deno test supabase/functions/citabot-whatsapp-webhook/model-config.test.ts
 
+      - name: Test WhatsApp assistant truthfulness and booking boundaries
+        run: deno test supabase/functions/citabot-whatsapp-webhook/assistant-policy.test.ts
+
       - name: Test CitaBot platform-admin pagination boundaries
         run: deno test supabase/functions/citabot-platform-admin/pagination.test.ts 
 
