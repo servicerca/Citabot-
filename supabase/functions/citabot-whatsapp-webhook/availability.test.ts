@@ -37,6 +37,12 @@ Deno.test("converts Bogota local time to UTC and respects the business date", ()
   assertEquals(zonedLocalDateTimeToUtc("2026-12-02", "09:30", "America/Bogota")?.toISOString(), "2026-12-02T14:30:00.000Z");
 });
 
+Deno.test("supports a business closing at midnight without accepting a nonexistent local time", () => {
+  assertEquals(zonedLocalDateTimeToUtc("2026-12-02", "24:00", "America/Bogota")?.toISOString(), "2026-12-03T05:00:00.000Z");
+  // New York advances its clock over this local time; it must not be treated as real.
+  assertEquals(zonedLocalDateTimeToUtc("2026-03-08", "02:30", "America/New_York"), null);
+});
+
 Deno.test("does not offer times outside hours or overlapping appointments", () => {
   const result = computeAvailabilitySlots({
     date: "2026-12-02",
