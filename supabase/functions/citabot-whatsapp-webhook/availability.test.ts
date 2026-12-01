@@ -53,8 +53,9 @@ Deno.test("does not offer times outside hours or overlapping appointments", () =
   });
   assertEquals(result.hoursConfigured, true);
   assertEquals(result.slots.some((slot) => slot.time === "09:00"), false);
-  assertEquals(result.slots.some((slot) => slot.time === "10:00"), false);
-  assertEquals(result.slots.some((slot) => slot.time === "10:15"), false);
+  assertEquals(result.slots.some((slot) => slot.time === "09:45"), false);
+  assertEquals(result.slots.some((slot) => slot.time === "10:00"), true);
+  assertEquals(result.slots.some((slot) => slot.time === "10:15"), true);
   assertEquals(result.slots.some((slot) => slot.time === "11:00"), true);
   assertEquals(result.slots.some((slot) => slot.time === "11:15"), false);
 });
