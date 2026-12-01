@@ -86,7 +86,7 @@ export function parseRequestedLocalTime(message: string): string | null {
   } else if (suffix === "am" && hour === 12) {
     hour = 0;
   }
-  if (period === "de la manana" && hour === 12) hour = 0;
+  if ((period === "de la manana" || period === "de la noche") && hour === 12) hour = 0;
   if (hour > 23) return null;
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
@@ -142,6 +142,7 @@ export type ParsedAvailabilityRequest =
   | { state: "not_booking" }
   | { state: "needs_service" }
   | { state: "needs_date"; service: AvailabilityService }
+  | { state: "needs_staff"; service: AvailabilityService; date: string; availableStaff: AvailabilityStaff[] }
   | { state: "ready"; service: AvailabilityService; date: string; requestedTime: string | null; staff: AvailabilityStaff | null };
 
 export function parseAvailabilityRequest(
@@ -176,17 +177,23 @@ export function parseAvailabilityRequest(
   const date = parseRequestedLocalDate(message, options.now, options.timeZone);
   if (!date) return { state: "needs_date", service };
 
-  const staffMatches = options.staff.filter((person) =>
-    normalizeAvailabilityText(person.name).length >= 2 &&
-    text.includes(normalizeAvailabilityText(person.name))
-  );
-  const staff = staffMatches.length === 1 ? staffMatches[0] : null;
+  const staffMatches = options.staff.filter((person) => {
+    const tokens = normalizeAvailabilityText(person.name).split(" ").filter((word) => word.length >= 3);
+    return tokens.some((token) => text.includes(token));
+  });
+  if (staffMatches.length > 1) {
+    return { state: "needs_staff", service, date, availableStaff: staffMatches };
+  }
+  const explicitStaffRequest = /\\bcon\\s+(?!cualquier\\b|quien\\b|el que\\b|la que\\b)[a-z]/.test(text);
+  if (explicitStaffRequest && options.staff.length > 0 && staffMatches.length === 0) {
+    return { state: "needs_staff", service, date, availableStaff: options.staff };
+  }
   return {
     state: "ready",
     service,
     date,
     requestedTime: parseRequestedLocalTime(message),
-    staff,
+    staff: staffMatches[0] ?? null,
   };
 }
 
