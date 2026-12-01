@@ -28,6 +28,7 @@ Deno.test("parses service and relative date without guessing unsupported input",
 
 Deno.test("parses 12-hour and 24-hour times safely", () => {
   assertEquals(parseRequestedLocalTime("a las 8 de la noche"), "20:00");
+  assertEquals(parseRequestedLocalTime("a las 12 de la noche"), "00:00");
   assertEquals(parseRequestedLocalTime("a las 9:15 am"), "09:15");
   assertEquals(parseRequestedLocalTime("a las 17:30"), "17:30");
   assertEquals(parseRequestedLocalTime("a las 25:00"), null);
@@ -113,6 +114,25 @@ Deno.test("never presents an availability check as a reservation", () => {
   });
   assertEquals(reply.includes("aparece libre"), true);
   assertEquals(reply.includes("no aparta el horario"), true);
+});
+
+Deno.test("matches a requested professional by an unambiguous name token", () => {
+  const request = parseAvailabilityRequest("Quiero una cita para corte mañana con Juan", {
+    now, timeZone: "America/Bogota",
+    services: [{ id: "s1", name: "Corte de cabello", duration_minutes: 30 }],
+    staff: [{ id: "st1", name: "Juan Pérez" }, { id: "st2", name: "Ana Gómez" }],
+  });
+  assertEquals(request.state, "ready");
+  if (request.state === "ready") assertEquals(request.staff?.id, "st1");
+});
+
+Deno.test("does not silently substitute another professional when one is named but not found", () => {
+  const request = parseAvailabilityRequest("Quiero una cita para corte mañana con María", {
+    now, timeZone: "America/Bogota",
+    services: [{ id: "s1", name: "Corte de cabello", duration_minutes: 30 }],
+    staff: [{ id: "st1", name: "Juan Pérez" }, { id: "st2", name: "Ana Gómez" }],
+  });
+  assertEquals(request.state, "needs_staff");
 });
 
 Deno.test("asks for one missing detail rather than guessing service or date", () => {
