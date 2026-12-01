@@ -75,10 +75,12 @@ async function aiReply(businessId:string,text:string,customerId:string,customerN
  });
 
  if(request.state==="needs_service"){
-  return "Claro, puedo revisar la agenda. ¿Qué servicio deseas reservar?";
+  if(!activeServices.length)return "Este negocio todavía no ha configurado servicios para reservar en CitaBot. Te recomiendo contactar directamente al negocio.";
+  const names=activeServices.slice(0,6).map((item:any)=>String(item.name)).join(", ");
+  return `Claro, puedo revisar la agenda. ¿Qué servicio deseas reservar? Estos son los servicios activos: ${names}.`;
  }
  if(request.state==="needs_date"){
-  return `Para ${request.service.name}, ¿qué día te gustaría venir?`;
+  return `Para ${request.service.name}, ¿qué día te gustaría venir? Puedes decir hoy, mañana o una fecha como 15/12/2026.`;
  }
  if(request.state==="needs_staff"){
   const names=request.availableStaff.map((person:any)=>person.name).join(", ");
