@@ -184,7 +184,7 @@ export function parseAvailabilityRequest(
   if (staffMatches.length > 1) {
     return { state: "needs_staff", service, date, availableStaff: staffMatches };
   }
-  const explicitStaffRequest = /\\bcon\\s+(?!cualquier\\b|quien\\b|el que\\b|la que\\b)[a-z]/.test(text);
+  const explicitStaffRequest = /\bcon\s+(?!cualquier\b|quien\b|el que\b|la que\b)[a-z]/.test(text);
   if (explicitStaffRequest && options.staff.length > 0 && staffMatches.length === 0) {
     return { state: "needs_staff", service, date, availableStaff: options.staff };
   }
