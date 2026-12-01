@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert";
 import {
+  buildAvailabilityConversationText,
   computeAvailabilitySlots,
   formatAvailabilityReply,
   parseAvailabilityRequest,
