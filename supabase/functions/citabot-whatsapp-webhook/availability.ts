@@ -155,7 +155,7 @@ export function parseAvailabilityRequest(
   },
 ): ParsedAvailabilityRequest {
   const text = normalizeAvailabilityText(message);
-  const bookingIntent = /\b(cita|reserv|disponib|hay espacio|tienen espacio|agenda|agendar|turno)\b/.test(text);
+  const bookingIntent = /\b(cita|reserv\w*|disponib\w*|hay espacio|tienen espacio|agenda|agendar|turno)\b/.test(text);
   if (!bookingIntent) return { state: "not_booking" };
 
   const rankedServices = options.services.map((service) => {
